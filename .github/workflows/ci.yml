@@ -8,6 +8,8 @@ on:
 
 jobs:
   test:
+    # Only the Python version, so the required checks stay "test (3.9)" and "test (3.14)"
+    name: test (${{ matrix.python }})
     runs-on: ubuntu-latest
     strategy:
       matrix:
