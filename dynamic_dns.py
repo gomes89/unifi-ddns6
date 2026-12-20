@@ -59,45 +59,56 @@ urllib3.disable_warnings(urllib3.exceptions.InsecureRequestWarning)
 CONNECT_TIMEOUT = 3
 READ_TIMEOUT = 15
 
-_ipv6_checked = False
+# Hosts where IPv6 didn't connect; later connections to them go straight to IPv4
+_ipv4_only_hosts: set[str] = set()
+_urllib3_create_connection = urllib3.util.connection.create_connection
 
 
-def ipv6_reaches(host: str, port: int = 443) -> bool:
+def _create_connection(address, *args, **kwargs):
     """
-    Checks whether this host can open a connection to `host` over IPv6.
+    Opens a connection like urllib3 does, but with one IPv6 attempt before falling back to IPv4.
 
-    Returns True when the host has no IPv6 address (nothing to fall back from), so only a
-    WAN with an IPv6 address and route that doesn't actually get through returns False.
+    Hostnames such as api.cloudflare.com resolve to several IPv6 addresses, which are tried before
+    IPv4. When the WAN has IPv6 but it doesn't route, each one has to time out first, which made
+    runs take longer than the scheduler allows. Here only the first IPv6 address is tried; if it
+    fails, the host is remembered and IPv4 is used for it for the rest of the run. Other hosts
+    are not affected, and the TLS hostname check still uses the original hostname.
     """
+    host, port = address
     try:
-        infos = socket.getaddrinfo(host, port, socket.AF_INET6, socket.SOCK_STREAM)
+        infos = socket.getaddrinfo(host, port, socket.AF_UNSPEC, socket.SOCK_STREAM)
     except socket.gaierror:
-        return True
-    family, sock_type, proto, _, address = infos[0]
-    try:
-        with socket.socket(family, sock_type, proto) as sock:
-            sock.settimeout(CONNECT_TIMEOUT)
-            sock.connect(address)
-        return True
-    except OSError:
-        return False
+        return _urllib3_create_connection(address, *args, **kwargs)
+
+    ipv6 = [info[4][0] for info in infos if info[0] == socket.AF_INET6]
+    ipv4 = [info[4][0] for info in infos if info[0] == socket.AF_INET]
+    if not (ipv6 and ipv4):
+        return _urllib3_create_connection(address, *args, **kwargs)
+
+    if host not in _ipv4_only_hosts:
+        try:
+            return _urllib3_create_connection((ipv6[0], port), *args, **kwargs)
+        except OSError:
+            print(f"Could not reach {host} over IPv6. Using IPv4 for it.")
+            _ipv4_only_hosts.add(host)
+
+    error = None
+    for ip in ipv4:
+        try:
+            return _urllib3_create_connection((ip, port), *args, **kwargs)
+        except OSError as e:
+            error = e
+    raise error
+
+
+# urllib3 looks this up on the module at connect time, so this covers requests too
+urllib3.util.connection.create_connection = _create_connection
 
 
 def http_request(method: str, url: str, **kwargs) -> requests.Response:
     """
-    Sends an outbound request, using IPv4 only for the rest of the run if IPv6 doesn't reach the server.
-
-    Hostnames such as api.cloudflare.com resolve to several IPv6 addresses, which are tried before
-    IPv4. When the WAN has IPv6 but it doesn't route, each one has to time out first, which made
-    runs take longer than the scheduler allows. A single quick IPv6 check up front avoids that.
+    Sends an outbound request with connect and read timeouts.
     """
-    global _ipv6_checked
-    if not _ipv6_checked:
-        _ipv6_checked = True
-        host = urllib3.util.parse_url(url).host
-        if host and not ipv6_reaches(host):
-            print(f"Could not reach {host} over IPv6. Using IPv4 only.")
-            urllib3.util.connection.allowed_gai_family = lambda: socket.AF_INET
     kwargs.setdefault("timeout", (CONNECT_TIMEOUT, READ_TIMEOUT))
     return requests.request(method, url, **kwargs)
 
