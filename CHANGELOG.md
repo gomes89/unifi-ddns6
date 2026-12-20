@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-20
+
 ### Changed
 
 - Uses IPv4 right away, without the "Could not reach ... over IPv6" message, when the host has no IPv6
@@ -38,5 +40,6 @@ First versioned release, also published as a Docker image (`ghcr.io/gomes89/unif
 - A link-local IPv6 address could be published
 - Hurricane Electric errors (`badauth`, `nohost`, ...) were reported as success
 
-[Unreleased]: https://github.com/gomes89/unifi-ddns6/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/gomes89/unifi-ddns6/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/gomes89/unifi-ddns6/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/gomes89/unifi-ddns6/releases/tag/v1.0.0
