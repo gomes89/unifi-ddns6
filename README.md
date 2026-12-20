@@ -29,8 +29,10 @@ include the anonymized output of the script in debug mode (see [Debug Mode](#deb
 ## Requirements
 
 * Python 3.9 or newer
-* [`requests`](https://pypi.org/project/requests/) (`pip install -r requirements.txt`). UniFi OS consoles already
-  have it.
+* [`requests`](https://pypi.org/project/requests/). UniFi OS consoles already have it.
+
+With [uv](https://docs.astral.sh/uv/), `uv run dynamic_dns.py` installs it and runs the script. Without uv,
+`pip install requests` and run `python dynamic_dns.py`.
 * Or just Docker: see [Docker](#docker).
 
 ## Getting Started
@@ -218,4 +220,4 @@ Prints the raw JSON from your UniFi controller, for troubleshooting. Enable it e
 
 ## Contributing
 
-Issues and pull requests are welcome. Run the tests with `python -m unittest` before opening one.
+Issues and pull requests are welcome. Run the tests with `uv run python -m unittest` before opening one.

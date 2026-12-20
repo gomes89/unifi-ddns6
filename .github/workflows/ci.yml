@@ -11,20 +11,14 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        include:
-          # The pinned versions, as in the Docker image
-          - python: "3.13"
-            install: pip install -r requirements.txt
-          # UniFi OS consoles ship Python 3.9 with their own requests
-          - python: "3.9"
-            install: pip install requests
+        # 3.9: UniFi OS consoles; 3.13: the Docker image
+        python: ["3.9", "3.13"]
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: astral-sh/setup-uv@v6
         with:
           python-version: ${{ matrix.python }}
-      - run: ${{ matrix.install }}
-      - run: python -m unittest -v
+      - run: uv run --locked python -m unittest -v
 
   build:
     needs: test

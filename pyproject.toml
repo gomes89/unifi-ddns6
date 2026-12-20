@@ -1,0 +1,18 @@
+[project]
+name = "unifi-ddns6"
+version = "1.0.0"
+description = "IPv6 dynamic DNS for UniFi gateways"
+readme = "README.md"
+license = "Apache-2.0"
+authors = [{ name = "André S. Gomes" }]
+requires-python = ">=3.9"
+dependencies = [
+    "requests>=2.32.5",
+    "urllib3>=2.6.3",
+]
+
+[project.urls]
+Repository = "https://github.com/gomes89/unifi-ddns6"
+
+[tool.uv]
+package = false
