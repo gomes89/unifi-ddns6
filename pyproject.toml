@@ -1,6 +1,6 @@
 [project]
 name = "unifi-ddns6"
-version = "1.0.0"
+version = "1.0.1"
 description = "IPv6 dynamic DNS for UniFi gateways"
 readme = "README.md"
 license = "Apache-2.0"

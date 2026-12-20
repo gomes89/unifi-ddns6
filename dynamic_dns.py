@@ -62,6 +62,23 @@ READ_TIMEOUT = 15
 # Hosts where IPv6 didn't connect; later connections to them go straight to IPv4
 _ipv4_only_hosts: set[str] = set()
 _urllib3_create_connection = urllib3.util.connection.create_connection
+_ipv6_route: bool | None = None
+
+
+def has_ipv6_route() -> bool:
+    """
+    Checks once whether this host has an IPv6 route to the internet, e.g. not in an IPv4-only
+    container. Connecting a UDP socket only looks up the route, so nothing is sent.
+    """
+    global _ipv6_route
+    if _ipv6_route is None:
+        try:
+            with socket.socket(socket.AF_INET6, socket.SOCK_DGRAM) as sock:
+                sock.connect(("2606:4700:4700::1111", 53))
+            _ipv6_route = True
+        except OSError:
+            _ipv6_route = False
+    return _ipv6_route
 
 
 def _create_connection(address, *args, **kwargs):
@@ -72,7 +89,8 @@ def _create_connection(address, *args, **kwargs):
     IPv4. When the WAN has IPv6 but it doesn't route, each one has to time out first, which made
     runs take longer than the scheduler allows. Here only the first IPv6 address is tried; if it
     fails, the host is remembered and IPv4 is used for it for the rest of the run. Other hosts
-    are not affected, and the TLS hostname check still uses the original hostname.
+    are not affected, and the TLS hostname check still uses the original hostname. Without an
+    IPv6 route at all, IPv4 is used right away.
     """
     host, port = address
     try:
@@ -85,7 +103,7 @@ def _create_connection(address, *args, **kwargs):
     if not (ipv6 and ipv4):
         return _urllib3_create_connection(address, *args, **kwargs)
 
-    if host not in _ipv4_only_hosts:
+    if host not in _ipv4_only_hosts and has_ipv6_route():
         try:
             return _urllib3_create_connection((ipv6[0], port), *args, **kwargs)
         except OSError:

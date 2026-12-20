@@ -194,7 +194,7 @@ class MainTest(unittest.TestCase):
 
 
 class IPv6FallbackTest(unittest.TestCase):
-    """A host whose IPv6 address refuses connections is reached over IPv4, and only that host is remembered."""
+    """IPv4 fallback: per host when IPv6 doesn't connect, and right away without an IPv6 route."""
 
     def setUp(self):
         self.server = http.server.HTTPServer(("127.0.0.1", 0), QuietHandler)
@@ -216,14 +216,36 @@ class IPv6FallbackTest(unittest.TestCase):
         patch.start()
         self.addCleanup(patch.stop)
 
+        self.attempts = []
+        real_create_connection = d._urllib3_create_connection
+
+        def spy(address, *args, **kwargs):
+            self.attempts.append(address[0])
+            return real_create_connection(address, *args, **kwargs)
+
+        patch = mock.patch.object(d, "_urllib3_create_connection", spy)
+        patch.start()
+        self.addCleanup(patch.stop)
+
     def get(self, host):
         url = f"http://{host}:{self.port}/"
         return quiet(d.http_request, "GET", url, headers={"Connection": "close"})
 
     def test_falls_back_per_host(self):
-        self.assertEqual(self.get("broken.test").status_code, 200)
-        self.assertEqual(d._ipv4_only_hosts, {"broken.test"})
-        self.assertEqual(self.get("broken.test").status_code, 200)
+        with mock.patch.object(d, "has_ipv6_route", return_value=True):
+            self.assertEqual(self.get("broken.test").status_code, 200)
+            self.assertEqual(d._ipv4_only_hosts, {"broken.test"})
+            self.assertEqual(self.get("broken.test").status_code, 200)
+        self.assertEqual(self.attempts, ["::1", "127.0.0.1", "127.0.0.1"])
+
+    def test_no_ipv6_route_goes_straight_to_ipv4(self):
+        with mock.patch.object(d, "has_ipv6_route", return_value=False):
+            output = io.StringIO()
+            with redirect_stdout(output):
+                response = d.http_request("GET", f"http://broken.test:{self.port}/", headers={"Connection": "close"})
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(self.attempts, ["127.0.0.1"])
+        self.assertEqual(output.getvalue(), "")
 
 
 class QuietHandler(http.server.BaseHTTPRequestHandler):
