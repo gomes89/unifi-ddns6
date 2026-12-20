@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format is based on
 
 ## [Unreleased]
 
+### Changed
+
+- Uses IPv4 right away, without the "Could not reach ... over IPv6" message, when the host has no IPv6
+  route (e.g. an IPv4-only Kubernetes pod)
+
 ## [1.0.0] - 2026-12-20
 
 First versioned release, also published as a Docker image (`ghcr.io/gomes89/unifi-ddns6`).
