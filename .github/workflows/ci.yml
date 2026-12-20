@@ -11,14 +11,19 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # 3.9: UniFi OS consoles; 3.14: the Docker image
-        python: ["3.9", "3.14"]
+        include:
+          # UniFi OS consoles: Python 3.9 with their own requests, so not locked
+          - python: "3.9"
+            run: uv run --no-project --with requests python -m unittest -v
+          # The Docker image: the locked dependencies
+          - python: "3.14"
+            run: uv run --locked python -m unittest -v
     steps:
       - uses: actions/checkout@v7
       - uses: astral-sh/setup-uv@v7
         with:
           python-version: ${{ matrix.python }}
-      - run: uv run --locked python -m unittest -v
+      - run: ${{ matrix.run }}
 
   build:
     needs: test

@@ -5,7 +5,8 @@ description = "IPv6 dynamic DNS for UniFi gateways"
 readme = "README.md"
 license = "Apache-2.0"
 authors = [{ name = "André S. Gomes" }]
-requires-python = ">=3.9"
+# The script itself still supports Python 3.9 (UniFi OS consoles), which CI tests without the lock
+requires-python = ">=3.10"
 dependencies = [
     "requests>=2.32.5",
     "urllib3>=2.6.3",
