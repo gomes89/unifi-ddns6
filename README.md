@@ -147,7 +147,7 @@ export UPDATE_IPV6=false
 
 ## Running on the UniFi OS Console
 
-The [`unifi-os/`](unifi-os/) folder installs the script on the console itself (Cloudflare only): one systemd timer
+The [`unifi-os/`](unifi-os/) folder installs the script on the console itself: one systemd timer
 per hostname that runs every 4 minutes, plus a helper that prompts for settings and stores them in a root-only file. See
 [unifi-os/README.md](unifi-os/README.md).
 
