@@ -129,9 +129,9 @@ router, that address isn't reachable from the internet. With `UPDATE_IPV4=true` 
 IPv4 address. If you enable this, remove the same hostname from UniFi's built-in Dynamic DNS, or the two will keep
 overwriting each other.
 
-**Multiple WANs:** run the script once per hostname with a different `UNIFI_WAN`. The public IPv4 lookup is sent from
-that WAN's own interface address, so each record gets its own WAN's address and doesn't follow failover. IPv6
-and IPv4 are handled independently: if one can't be found, the other is still updated (and the run exits `1`).
+**Multiple WANs:** run the script once per hostname with a different `UNIFI_WAN`. On the console, the public IPv4 lookup is sent from
+that WAN's own interface address, so each record gets its own WAN's address and doesn't follow failover. Elsewhere it
+goes out of that machine's default route, so it follows whichever WAN that uses. IPv6 and IPv4 are handled independently: if one can't be found, the other is still updated (and the run exits `1`).
 For example, an IPv4-only record for a secondary WAN:
 
 ```bash

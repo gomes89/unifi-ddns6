@@ -660,6 +660,18 @@ class SourceAddressAdapter(requests.adapters.HTTPAdapter):
         super().init_poolmanager(*args, **kwargs)
 
 
+def is_local_address(address: str) -> bool:
+    """
+    Checks whether `address` belongs to this host, i.e. whether a socket can be bound to it.
+    """
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as sock:
+            sock.bind((address, 0))
+        return True
+    except OSError:
+        return False
+
+
 def get_public_ipv4(source_address: str | None = None) -> str | None:
     """
     Asks Cloudflare which IPv4 address this host reaches the internet from.
@@ -670,14 +682,18 @@ def get_public_ipv4(source_address: str | None = None) -> str | None:
 
     Args:
         source_address (str): Optional local address to send the lookup from (selects the WAN).
+            Ignored when it isn't an address of this host, e.g. when running off the gateway.
 
     Returns:
         str or None: The public IPv4 address, or None if it could not be determined
         or is not a globally routable address.
     """
     session = requests.Session()
-    if source_address:
+    if source_address and is_local_address(source_address):
         session.mount("https://", SourceAddressAdapter(source_address))
+    elif source_address:
+        print(f"Not running on the gateway ({source_address} isn't a local address). "
+              "Looking up the public IPv4 through this host's default route.")
     try:
         response = session.get("https://1.1.1.1/cdn-cgi/trace", timeout=10)
         response.raise_for_status()
