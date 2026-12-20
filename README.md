@@ -218,4 +218,4 @@ Prints the raw JSON from your UniFi controller, for troubleshooting. Enable it e
 
 ## Contributing
 
-Issues and pull requests are welcome.
+Issues and pull requests are welcome. Run the tests with `python -m unittest` before opening one.

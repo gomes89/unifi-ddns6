@@ -1,4 +1,4 @@
-name: Docker image
+name: CI
 
 on:
   push:
@@ -7,7 +7,27 @@ on:
   pull_request:
 
 jobs:
+  test:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        include:
+          # The pinned versions, as in the Docker image
+          - python: "3.13"
+            install: pip install -r requirements.txt
+          # UniFi OS consoles ship Python 3.9 with their own requests
+          - python: "3.9"
+            install: pip install requests
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: ${{ matrix.install }}
+      - run: python -m unittest -v
+
   build:
+    needs: test
     runs-on: ubuntu-latest
     permissions:
       contents: read
