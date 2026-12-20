@@ -19,7 +19,7 @@ Thanks to @jchin14 for most of the improvements in this release.
 - Cloudflare: missing records are created
 - Running directly on the UniFi OS console, with a systemd timer per hostname (`unifi-os/`)
 - Docker image for amd64 and arm64
-- Unit tests, run in CI on Python 3.9 and 3.13
+- Unit tests, run in CI on Python 3.9 and 3.14
 
 ### Changed
 
