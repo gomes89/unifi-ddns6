@@ -17,7 +17,7 @@ First versioned release, also published as a Docker image (`ghcr.io/gomes89/unif
 - Choice of which WAN to publish (`UNIFI_WAN`)
 - Cloudflare: missing records are created
 - Running directly on the UniFi OS console, with a systemd timer per hostname (`unifi-os/`)
-- Docker image for amd64 and arm64
+- Docker image for amd64 and arm64, on Python 3.14
 - Unit tests, run in CI on Python 3.9 and 3.14
 
 ### Changed
@@ -25,7 +25,8 @@ First versioned release, also published as a Docker image (`ghcr.io/gomes89/unif
 - Cloudflare: updates keep the record's proxy status, TTL and comment
 - Falls back to IPv4 per host when IPv6 doesn't route
 - Exits non-zero on failure, so schedulers can see failed runs
-- Dependencies are managed with uv (`pyproject.toml`, `uv.lock`)
+- Dependencies are managed with uv (`pyproject.toml`, `uv.lock`, Python 3.10+); the script itself still runs on
+  Python 3.9 with plain `requests`, as on UniFi OS consoles
 
 ### Fixed
 
