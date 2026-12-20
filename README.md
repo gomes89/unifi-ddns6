@@ -4,7 +4,7 @@ Keeps a DNS record pointed at your UniFi gateway's current WAN IPv6 address, so 
 changes your prefix. UniFi's built-in Dynamic DNS doesn't support IPv6.
 
 - **IPv6:** reads the WAN address from your UniFi console and updates the AAAA record.
-- **IPv4 (Cloudflare):** optionally updates the A record with the address the internet actually sees, so it stays
+- **IPv4:** optionally updates the A record with the address the internet actually sees, so it stays
   correct behind CGNAT or an upstream router.
 - **Runs once and exits:** schedule it with cron or a systemd timer, on any machine that can reach the console or
   [on the console itself](#running-on-the-unifi-os-console).
@@ -46,6 +46,8 @@ Configure the script with environment variables for UniFi and your DNS provider.
 | UNIFI_GATEWAY_MODEL  | Optional. Only match a gateway with this model code (e.g. UDRULT). If not provided, the first console with a WAN is used. |
 | UNIFI_SITE_NAME      | The name of your UniFi site (e.g., default). If not provided, it defaults to default.                                   |
 | UNIFI_WAN            | Optional. Which WAN to publish: `wan1` (primary, default), `wan2`, ...                                                  |
+| UPDATE_IPV6          | Optional. Defaults to `true`. Set to `false` for an IPv4-only record, e.g. a WAN without IPv6.                          |
+| UPDATE_IPV4          | Optional. Set to `true` to also publish your public IPv4 (A record). See [Public IPv4](#public-ipv4).                   |
 | UNIFI_API_USERNAME   | A local UniFi OS user. The **View Only** role is enough.                                                                |
 | UNIFI_API_PASSWORD   | Your UniFi OS password.                                                                                                 |
 
@@ -78,8 +80,6 @@ export UNIFI_API_PASSWORD="your-unifi-password"
 | CLOUDFLARE_API_TOKEN   | A Cloudflare API token with Zone > DNS > Edit permissions for your zone.                          |
 | CLOUDFLARE_ZONE_ID     | The ID of the DNS zone you are managing (zone Overview page, right sidebar).                      |
 | CLOUDFLARE_RECORD_NAME | The name of the AAAA record to update (e.g., ddns.example.com).                                   |
-| CLOUDFLARE_UPDATE_IPV4 | Optional. Set to `true` to also keep the A record of the same name pointed at your public IPv4.   |
-| CLOUDFLARE_UPDATE_IPV6 | Optional. Defaults to `true`. Set to `false` for an IPv4-only record, e.g. a WAN without IPv6.    |
 
 Example:
 
@@ -88,7 +88,7 @@ export DNS_PROVIDER=Cloudflare
 export CLOUDFLARE_API_TOKEN="your-cloudflare-api-token"
 export CLOUDFLARE_ZONE_ID="your-cloudflare-zone-id"
 export CLOUDFLARE_RECORD_NAME="ddns.example.com"
-export CLOUDFLARE_UPDATE_IPV4=true   # optional
+export UPDATE_IPV4=true   # optional
 export UNIFI_API_USERNAME="your-unifi-username"
 export UNIFI_API_PASSWORD="your-unifi-password"
 ```
@@ -99,24 +99,6 @@ How records are handled:
 * **Unchanged:** left alone. Each run is a single lookup, so running every couple of minutes is fine.
 * **Changed:** only the address is updated. The record's proxy status, TTL and comment are kept.
 * **Lookup fails** (bad token, wrong zone, outage): nothing is written, so an error never creates a duplicate record.
-
-**Public IPv4:** UniFi only knows the address on its WAN port. Behind CGNAT (`100.64.0.0/10`) or another router, that
-address isn't reachable from the internet. With `CLOUDFLARE_UPDATE_IPV4=true` the script asks Cloudflare
-(`https://1.1.1.1/cdn-cgi/trace`) which address you connect from and refuses to publish anything that isn't a public
-IPv4 address. If you enable this, remove the same hostname from UniFi's built-in Dynamic DNS, or the two will keep
-overwriting each other.
-
-**Multiple WANs:** run the script once per hostname with a different `UNIFI_WAN`. The public IPv4 lookup is sent from
-that WAN's own interface address, so each record gets its own WAN's address and doesn't follow failover. IPv6
-and IPv4 are handled independently: if one can't be found, the other is still updated (and the run exits `1`).
-For example, an IPv4-only record for a secondary WAN:
-
-```bash
-export UNIFI_WAN=wan2
-export CLOUDFLARE_RECORD_NAME="secondary.example.com"
-export CLOUDFLARE_UPDATE_IPV4=true
-export CLOUDFLARE_UPDATE_IPV6=false
-```
 
 ### DynDNS (Dyn | IPv64.net | No-IP | Others )
 
@@ -138,6 +120,30 @@ export DYNDNS_PASSWORD="your-dyndns-api-token"
 export UNIFI_API_USERNAME="your-unifi-username"
 export UNIFI_API_PASSWORD="your-unifi-password"
 ```
+
+## Public IPv4
+
+Works with every provider. UniFi only knows the address on its WAN port. Behind CGNAT (`100.64.0.0/10`) or another
+router, that address isn't reachable from the internet. With `UPDATE_IPV4=true` the script asks Cloudflare
+(`https://1.1.1.1/cdn-cgi/trace`) which address you connect from and refuses to publish anything that isn't a public
+IPv4 address. If you enable this, remove the same hostname from UniFi's built-in Dynamic DNS, or the two will keep
+overwriting each other.
+
+**Multiple WANs:** run the script once per hostname with a different `UNIFI_WAN`. The public IPv4 lookup is sent from
+that WAN's own interface address, so each record gets its own WAN's address and doesn't follow failover. IPv6
+and IPv4 are handled independently: if one can't be found, the other is still updated (and the run exits `1`).
+For example, an IPv4-only record for a secondary WAN:
+
+```bash
+export UNIFI_WAN=wan2
+export CLOUDFLARE_RECORD_NAME="secondary.example.com"
+export UPDATE_IPV4=true
+export UPDATE_IPV6=false
+```
+
+* **HE:** the A and AAAA records are sent as two updates. Enable dynamic DNS for both in dns.he.net.
+* **DynDNS:** both go in one update (`myip` and `myipv6`).
+* The older names `CLOUDFLARE_UPDATE_IPV4` and `CLOUDFLARE_UPDATE_IPV6` still work.
 
 ## Running on the UniFi OS Console
 

@@ -512,7 +512,9 @@ class HurricaneElectricDNSClient:
 
     def update_dns(self, ip: str) -> bool:
         """
-        Updates the DNS record with the specified IP address.
+        Updates the DNS record with the specified IP address. An IPv4 address updates the
+        hostname's A record and an IPv6 address its AAAA record (both must be enabled for
+        dynamic DNS in dns.he.net).
 
         Args:
             ip (str): The IP address to update.
@@ -533,9 +535,13 @@ class HurricaneElectricDNSClient:
             response = http_request("POST", self.HE_BASE_URL, data=payload)
             response.raise_for_status()  # Raise an HTTPError for bad responses (4xx or 5xx)
 
-            print(f"DNS Update Successful! Status Code: {response.status_code}")
-            print(f"Response Body: {response.text}")
-            return True
+            # HE answers 200 even on errors (badauth, nohost, abuse...), so check the body
+            result = response.text.strip()
+            if result.startswith(("good", "nochg")):
+                print(f"DNS Update Successful: {result}")
+                return True
+            print(f"HE rejected the update: {result}")
+            return False
 
         except requests.exceptions.HTTPError as errh:
             print(f"Http Error during DNS update: {errh}")
@@ -695,6 +701,14 @@ def get_public_ipv4(source_address: str | None = None) -> str | None:
     return None
 
 
+def env_flag(name: str, legacy_name: str, default: bool) -> bool:
+    """
+    Reads a true/false environment variable, falling back to its older provider-specific name.
+    """
+    value = os.getenv(name) or os.getenv(legacy_name)
+    return default if value is None else value.strip().lower() == "true"
+
+
 def main():
     parser = argparse.ArgumentParser(description="UniFi IPv6 Dynamic DNS Updater")
     parser.add_argument(
@@ -725,12 +739,12 @@ def main():
     unifi_controller_url = os.getenv("UNIFI_CONTROLLER_URL", "https://192.168.0.1")
     unifi_site_name = os.getenv("UNIFI_SITE_NAME", "default")
 
-    # Which WAN to publish, and which record types (IPv6-only toggle is Cloudflare only)
+    # Which WAN to publish, and which record types (the CLOUDFLARE_* names still work)
     unifi_wan = os.getenv("UNIFI_WAN", "wan1")
-    update_ipv6 = dns_provider != "Cloudflare" or os.getenv("CLOUDFLARE_UPDATE_IPV6", "true").lower() == "true"
-    update_ipv4 = dns_provider == "Cloudflare" and os.getenv("CLOUDFLARE_UPDATE_IPV4", "false").lower() == "true"
+    update_ipv6 = env_flag("UPDATE_IPV6", "CLOUDFLARE_UPDATE_IPV6", default=True)
+    update_ipv4 = env_flag("UPDATE_IPV4", "CLOUDFLARE_UPDATE_IPV4", default=False)
     if not (update_ipv6 or update_ipv4):
-        raise EnvironmentError("Both CLOUDFLARE_UPDATE_IPV6 and CLOUDFLARE_UPDATE_IPV4 are off. Nothing to do.")
+        raise EnvironmentError("Both UPDATE_IPV6 and UPDATE_IPV4 are off. Nothing to do.")
 
     # Get the current IP addresses
     current_ip = None
@@ -756,34 +770,38 @@ def main():
         print("Could not retrieve current IP address. Exiting.")
         sys.exit(1)
 
+    # The public IPv4 is looked up out of this WAN, since its interface address may be CGNAT/private
+    public_ipv4 = get_public_ipv4(source_address=wan_ipv4) if wan_ipv4 else None
+
+    # Missing addresses are a failure, but whatever was found is still published
+    ok = (current_ip is not None or not update_ipv6) and (public_ipv4 is not None or not update_ipv4)
+
     # Initialize and use the correct DNS client based on the provider
     if dns_provider == "HE":
         he_client = HurricaneElectricDNSClient(
             hostname=env_values["HE_HOSTNAME"],
             password=env_values["HE_PASSWORD"]
         )
-        ok = he_client.update_dns(ip=current_ip)
+        # HE takes one address per request
+        for ip in (current_ip, public_ipv4):
+            if ip:
+                ok = he_client.update_dns(ip=ip) and ok
 
     elif dns_provider == "Cloudflare":
         cf_client = CloudflareDNSClient(
             api_token=env_values["CLOUDFLARE_API_TOKEN"],
             zone_id=env_values["CLOUDFLARE_ZONE_ID"]
         )
-        ok = True
-        if update_ipv6:
-            ok = current_ip is not None and cf_client.update_aaaa_record(
+        if current_ip:
+            ok = cf_client.update_aaaa_record(
                 record_name=env_values["CLOUDFLARE_RECORD_NAME"],
                 new_ipv6_address=current_ip
-            )
-
-        # Optionally keep the A record on the same name pointed at this WAN's public IPv4 address
-        if update_ipv4:
-            public_ipv4 = get_public_ipv4(source_address=wan_ipv4) if wan_ipv4 else None
-            ipv4_ok = public_ipv4 is not None and cf_client.update_a_record(
+            ) and ok
+        if public_ipv4:
+            ok = cf_client.update_a_record(
                 record_name=env_values["CLOUDFLARE_RECORD_NAME"],
                 new_ipv4_address=public_ipv4
-            )
-            ok = ok and ipv4_ok
+            ) and ok
 
     elif dns_provider == "DynDNS":
         dyndns_client = DynDNSClient(
@@ -792,7 +810,8 @@ def main():
             password=env_values["DYNDNS_PASSWORD"],
             update_url=env_values["DYNDNS_UPDATE_URL"]
         )
-        ok = dyndns_client.update_dns(ipv6=current_ip)
+        if current_ip or public_ipv4:
+            ok = dyndns_client.update_dns(ipv4=public_ipv4, ipv6=current_ip) and ok
 
     else:
         print(f"Unknown DNS provider: {dns_provider}")
