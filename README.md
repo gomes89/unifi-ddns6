@@ -31,6 +31,7 @@ include the anonymized output of the script in debug mode (see [Debug Mode](#deb
 * Python 3.9 or newer
 * [`requests`](https://pypi.org/project/requests/) (`pip install -r requirements.txt`). UniFi OS consoles already
   have it.
+* Or just Docker: see [Docker](#docker).
 
 ## Getting Started
 
@@ -150,6 +151,50 @@ export UPDATE_IPV6=false
 The [`unifi-os/`](unifi-os/) folder installs the script on the console itself: one systemd timer
 per hostname that runs every 4 minutes, plus a helper that prompts for settings and stores them in a root-only file. See
 [unifi-os/README.md](unifi-os/README.md).
+
+## Docker
+
+Each release is published as a multi-arch (amd64/arm64) image:
+
+| Tag                | Follows                                  |
+|:-------------------|:-----------------------------------------|
+| `1`                | The latest 1.x release (recommended)     |
+| `1.0`, `1.0.0`     | That minor / exact release               |
+| `latest`           | The latest release                       |
+| `edge`             | The `main` branch, not released yet      |
+
+The container runs once and exits, so schedule it. For example:
+
+```bash
+docker run --rm --env-file .env ghcr.io/gomes89/unifi-ddns6:1
+```
+
+Or as a Kubernetes CronJob:
+
+```yaml
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: unifi-ddns6
+spec:
+  schedule: "*/5 * * * *"
+  concurrencyPolicy: Forbid
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      template:
+        spec:
+          restartPolicy: Never
+          containers:
+            - name: unifi-ddns6
+              image: ghcr.io/gomes89/unifi-ddns6:1
+              imagePullPolicy: Always
+              envFrom:
+                - secretRef:
+                    name: unifi-ddns6   # DNS_PROVIDER, CLOUDFLARE_*, UNIFI_* ...
+```
+
+On a multi-WAN gateway, `UPDATE_IPV4` publishes the address of whichever WAN the container's traffic leaves through.
 
 ## Exit Status
 
