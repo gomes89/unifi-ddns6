@@ -11,8 +11,8 @@ jobs:
     runs-on: ubuntu-latest
     strategy:
       matrix:
-        # 3.9: UniFi OS consoles; 3.13: the Docker image
-        python: ["3.9", "3.13"]
+        # 3.9: UniFi OS consoles; 3.14: the Docker image
+        python: ["3.9", "3.14"]
     steps:
       - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
